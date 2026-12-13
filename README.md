@@ -1,5 +1,7 @@
 # 🩺 Skin Cancer Detection Using Deep Learning
 
+[![CI](https://github.com/keshav2811/skin-cancer-detection/actions/workflows/ci.yml/badge.svg)](https://github.com/keshav2811/skin-cancer-detection/actions/workflows/ci.yml)
+
 An AI-based skin lesion classification project using Convolutional Neural Networks (CNNs) and the HAM10000 dataset to classify dermatoscopic images into seven different skin lesion categories.
 
 ## 📌 Project Overview
@@ -105,6 +107,10 @@ skin-cancer-detection/
 │
 ├── train_corrected.py            # leak-free training + evaluation
 │
+├── tests/test_corrected.py       # split / leakage / end-to-end tests
+│
+├── requirements.txt
+│
 ├── Final_Report_Skin_Cancer_.pdf
 │
 ├── Skin_cancer_Research_Paper.pdf
@@ -168,11 +174,19 @@ Execute the notebook cells sequentially.
 ### 7. Run the corrected pipeline
 
 ```bash
-pip install tensorflow pandas scikit-learn pillow
+pip install -r requirements.txt
 python train_corrected.py --data /kaggle/input/skin-cancer-lesions-inzip
 ```
 
-On Kaggle, attach the HAM10000 dataset and run the same command in a notebook cell with `!` in front.
+On Kaggle, attach the HAM10000 dataset and run the same command in a notebook cell with `!` in front. The metrics are printed and saved to `results.json`, ready to copy into the table above.
+
+### 8. Run the tests
+
+```bash
+pytest -v
+```
+
+The tests check that no lesion appears in two splits, that oversampling only touches training rows, and that the whole pipeline runs end to end on synthetic images. One test reproduces the original oversample-then-split method and confirms that it leaks, so the bug can't come back unnoticed. GitHub Actions runs them on every push.
 
 ## 📊 Evaluation Metrics
 

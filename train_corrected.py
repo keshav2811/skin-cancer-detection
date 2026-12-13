@@ -24,6 +24,7 @@ Usage (e.g. in a Kaggle notebook with the HAM10000 dataset attached):
 """
 
 import argparse
+import json
 import os
 from glob import glob
 
@@ -106,20 +107,16 @@ def build_model() -> tf.keras.Model:
     ])
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--data", required=True, help="folder with HAM10000 images + metadata")
-    ap.add_argument("--epochs", type=int, default=30)
-    ap.add_argument("--per_class", type=int, default=2000,
-                    help="training images per class after oversampling")
-    args = ap.parse_args()
+def run(data_dir: str, epochs: int = 30, per_class: int = 2000,
+        out_model: str = "skin_cancer_cnn.keras") -> dict:
+    """Train on leak-free splits and return held-out test metrics."""
     tf.keras.utils.set_random_seed(SEED)
 
-    meta = load_metadata(args.data)
+    meta = load_metadata(data_dir)
     train, val, test = lesion_split(meta)
     print(f"Images  train={len(train)}  val={len(val)}  test={len(test)}  "
           f"(lesions never shared between splits)")
-    train_bal = oversample_train(train, args.per_class)
+    train_bal = oversample_train(train, per_class)
 
     x_tr, y_tr = load_images(train_bal), train_bal["label"].to_numpy()
     x_val, y_val = load_images(val), val["label"].to_numpy()
@@ -128,7 +125,7 @@ def main():
     model = build_model()
     model.compile(optimizer=tf.keras.optimizers.Adam(1e-3),
                   loss="sparse_categorical_crossentropy", metrics=["accuracy"])
-    model.fit(x_tr, y_tr, validation_data=(x_val, y_val), epochs=args.epochs,
+    model.fit(x_tr, y_tr, validation_data=(x_val, y_val), epochs=epochs,
               batch_size=64, callbacks=[
                   tf.keras.callbacks.EarlyStopping(monitor="val_loss", patience=5,
                                                    restore_best_weights=True),
@@ -137,20 +134,35 @@ def main():
 
     pred = model.predict(x_te, verbose=0).argmax(1)
     labels = list(range(len(CLASSES)))
-    print("\n=== Held-out test set (unseen lesions) ===")
-    print(f"Accuracy           : {(pred == y_te).mean():.4f}")
-    print(f"Balanced accuracy  : {balanced_accuracy_score(y_te, pred):.4f}")
-    print(f"Macro F1           : {f1_score(y_te, pred, average='macro', labels=labels):.4f}")
     mel = CLASSES.index("mel")
-    mel_recall = ((pred == mel) & (y_te == mel)).sum() / max(1, (y_te == mel).sum())
-    print(f"Melanoma recall    : {mel_recall:.4f}")
-    print(f"Majority baseline  : {(y_te == CLASSES.index('nv')).mean():.4f} "
-          "(always predicting 'nv')\n")
+    metrics = {
+        "accuracy": float((pred == y_te).mean()),
+        "balanced_accuracy": float(balanced_accuracy_score(y_te, pred)),
+        "macro_f1": float(f1_score(y_te, pred, average="macro", labels=labels, zero_division=0)),
+        "melanoma_recall": float(((pred == mel) & (y_te == mel)).sum() / max(1, (y_te == mel).sum())),
+        "majority_baseline": float((y_te == CLASSES.index("nv")).mean()),
+    }
+    print("\n=== Held-out test set (unseen lesions) ===")
+    for k, v in metrics.items():
+        print(f"{k:<18}: {v:.4f}")
+    print()
     print(classification_report(y_te, pred, labels=labels, target_names=CLASSES,
                                 digits=3, zero_division=0))
     print(confusion_matrix(y_te, pred, labels=labels))
-    model.save("skin_cancer_cnn.keras")
+    model.save(out_model)
+    with open("results.json", "w") as f:
+        json.dump({k: round(v, 4) for k, v in metrics.items()}, f, indent=2)
+    return metrics
 
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", required=True, help="folder with HAM10000 images + metadata")
+    ap.add_argument("--epochs", type=int, default=30)
+    ap.add_argument("--per_class", type=int, default=2000,
+                    help="training images per class after oversampling")
+    args = ap.parse_args()
+    run(args.data, args.epochs, args.per_class)
 
 if __name__ == "__main__":
     main()
