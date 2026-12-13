@@ -72,12 +72,38 @@ The notebook includes the following deep learning components:
 
 **Output:** Seven skin lesion categories.
 
+## ⚠️ Methodology note: data leakage in the original notebook
+
+`FINAL_YEAR_PROJECT.ipynb` balances the classes by **oversampling every class to 6,500 images with replacement, and only then** splitting 75/25 into train and test. Copies of the same photo therefore land on both sides of the split. The test set has 11,375 images, more than the 10,015 in the whole dataset.
+
+Recreating the notebook's resample + split with its own class counts and random seeds shows that **about 93% of test images are exact copies of training images** (99–100% for akiec, bcc, bkl, df, mel and vasc). The reported 96–99% accuracy therefore measures memorisation, not the ability to classify new lesions. The results agree: `nv` is the only class with mostly unseen test images (about 55% copies), and it is also the only class with clearly lower recall (0.92).
+
+HAM10000 has a second trap: many lesions were photographed more than once (`lesion_id`), so even a split without oversampling leaks unless it is done per lesion.
+
+**`train_corrected.py`** fixes this:
+
+1. splits by `lesion_id` (stratified, about 70/15/15), so no lesion appears in two splits,
+2. oversamples **only the training split**, and adds flip/rotation/zoom augmentation,
+3. picks the best epoch on validation and uses the test set once,
+4. reports **balanced accuracy, macro-F1 and melanoma recall**, plus the majority baseline. About 67% of images are benign nevi, so a model that always answers "nv" already scores about 67% accuracy.
+
+Expect noticeably lower, but honest, numbers. Fill in the table below after running the script on Kaggle.
+
+| Metric (held-out lesions) | Value |
+|---|---|
+| Accuracy | – |
+| Balanced accuracy | – |
+| Macro F1 | – |
+| Melanoma recall | – |
+
 ## 📂 Repository Structure
 
 ```text
 skin-cancer-detection/
 │
-├── FINAL_YEAR_PROJECT.ipynb
+├── FINAL_YEAR_PROJECT.ipynb      # original exploration (has the leakage described above)
+│
+├── train_corrected.py            # leak-free training + evaluation
 │
 ├── Final_Report_Skin_Cancer_.pdf
 │
@@ -139,6 +165,15 @@ Alternatively, upload it to Kaggle or Google Colab, configure the dataset and se
 
 Execute the notebook cells sequentially.
 
+### 7. Run the corrected pipeline
+
+```bash
+pip install tensorflow pandas scikit-learn pillow
+python train_corrected.py --data /kaggle/input/skin-cancer-lesions-inzip
+```
+
+On Kaggle, attach the HAM10000 dataset and run the same command in a notebook cell with `!` in front.
+
 ## 📊 Evaluation Metrics
 
 The model should be evaluated using:
@@ -164,8 +199,6 @@ Additional project documentation is available in this repository:
 ## 🔮 Future Enhancements
 
 - Experiment with transfer learning architectures such as ResNet50, EfficientNet and MobileNet.
-- Introduce image augmentation to improve generalization.
-- Address class imbalance using appropriate sampling techniques.
 - Develop a Streamlit-based interface for image uploads and predictions.
 - Improve model interpretability using Grad-CAM.
 - Evaluate performance on independent datasets.
