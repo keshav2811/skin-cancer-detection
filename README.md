@@ -89,14 +89,31 @@ HAM10000 has a second trap: many lesions were photographed more than once (`lesi
 3. picks the best epoch on validation and uses the test set once,
 4. reports **balanced accuracy, macro-F1 and melanoma recall**, plus the majority baseline. About 67% of images are benign nevi, so a model that always answers "nv" already scores about 67% accuracy.
 
-Expect noticeably lower, but honest, numbers. Fill in the table below after running the script on Kaggle.
+### Measured results (leak-free)
 
-| Metric (held-out lesions) | Value |
-|---|---|
-| Accuracy | – |
-| Balanced accuracy | – |
-| Macro F1 | – |
-| Melanoma recall | – |
+Measured on Kaggle (Tesla T4) with `python train_corrected.py --epochs 30` on HAM10000. The split is 7,145 train / 1,429 val / 1,441 test images, and no lesion appears in two splits. Two runs with the same seed differ slightly because GPU training is not bit-for-bit deterministic:
+
+| Metric (held-out lesions) | Run 1 | Run 2 |
+|---|---|---|
+| Accuracy | 63.6% | 64.2% |
+| **Balanced accuracy** | **60.5%** | **59.2%** |
+| Macro F1 | 0.484 | 0.479 |
+| **Melanoma recall** | **76.0%** | **68.5%** |
+| Majority baseline (always "nv") | 67.6% | 67.6% |
+
+Per-class report for run 2 (early stopping at epoch 21):
+
+| Class | Precision | Recall | F1 | Test images |
+|---|---|---|---|---|
+| akiec | 0.224 | 0.500 | 0.309 | 34 |
+| bcc | 0.712 | 0.416 | 0.525 | 89 |
+| bkl | 0.432 | 0.548 | 0.483 | 168 |
+| df | 0.106 | 0.556 | 0.179 | 9 |
+| mel | 0.291 | 0.685 | 0.408 | 146 |
+| nv | 0.966 | 0.676 | 0.795 | 974 |
+| vasc | 0.571 | 0.762 | 0.653 | 21 |
+
+**How to read this:** the original notebook reported 96–99% only because test images were copies of training images. On lesions the model has never seen, the same small CNN at 64×64 px reaches about **60% balanced accuracy over 7 classes**, where random guessing gives 14%. It catches **about 7 in 10 melanomas**. Plain accuracy sits just below the 67.6% "always nv" baseline because class balancing deliberately trades nevus accuracy for minority-class recall. For a screening tool that trade is the right one: a missed melanoma costs far more than a false alarm. The next steps that would help most are a pretrained backbone (EfficientNet or ResNet) at higher resolution and test-time augmentation.
 
 ## 📂 Repository Structure
 
